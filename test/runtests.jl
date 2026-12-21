@@ -214,6 +214,14 @@ end
   @test_throws DimensionMismatch ipopt(nlp, zL0 = zeros(1), zU0 = zeros(2), print_level = 0)
 end
 
+@testset "Diverging iterates" begin
+  # The objective is bounded, but the first Newton step exceeds the norm limit.
+  nlp = ADNLPModel(x -> (x[1] - 6)^4, [0.0])
+  stats = ipopt(nlp, print_level = 0, diverging_iterates_tol = 1.0)
+  @test stats.solver_specific[:internal_msg] == :Diverging_Iterates
+  @test stats.status == :norm_limit
+end
+
 @testset "ipopt with AbstractNLSModel" begin
   # ADNLPModels 0.8.14 no longer builds the residual Hessian by default
   nls = ADNLSModel(
