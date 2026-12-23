@@ -13,6 +13,7 @@ This will use the L-BFGS method for Hessian approximation with a history size of
 Note that these options are used by default in `NLPModelsIpopt.jl` if `nlp.meta.hess_available` is `false`.
 
 Reference:
+
 - [Ipopt.jl Manual: Hessian approximation](https://coin-or.github.io/Ipopt/OPTIONS.html#OPT_Hessian_Approximation)
 
 # Tutorial
@@ -32,10 +33,13 @@ ipopt
 ```
 
 Let's create an NLPModel for the Rosenbrock function
+
 ```math
 f(x) = (x_1 - 1)^2 + 100 (x_2 - x_1^2)^2
 ```
+
 and solve it with Ipopt:
+
 ```@example ex1
 using ADNLPModels, NLPModels, NLPModelsIpopt
 
@@ -45,6 +49,7 @@ print(stats)
 ```
 
 For comparison, we present the same problem and output using JuMP:
+
 ```@example ex2
 using JuMP, Ipopt
 
@@ -56,6 +61,7 @@ optimize!(model)
 ```
 
 Here is an example with a constrained problem:
+
 ```@example ex1
 n = 10
 x0 = ones(n)
@@ -75,6 +81,7 @@ The return value of `ipopt` is a `GenericExecutionStats` instance from `SolverCo
 In addition to the built-in fields of `GenericExecutionStats`, we store the detailed Ipopt output message inside `solver_specific[:internal_msg]`.
 
 Here is an example using the constrained problem solve:
+
 ```@example ex1
 stats.solver_specific[:internal_msg]
 ```
@@ -95,13 +102,16 @@ where `nlp` is the model being solved, `solver` is the `IpoptSolver`, and `stats
 The callback should return `true` to continue the optimization or `false` to stop it, in which case the status is `:user`.
 
 Before each call, `stats` is updated with the current
+
 - `stats.iter`: iteration number;
 - `stats.objective`: objective value;
-- `stats.primal_feas` and `stats.dual_feas`: primal and dual infeasibility;
+- `stats.primal_feas` and `stats.dual_feas`: unscaled primal and dual infeasibility in Inf-norm;
+- `stats.complementarity`: unscaled complementary slackness in Inf-norm, including bound and inequality constraints;
 - `stats.solution`: iterate;
 - `stats.multipliers`, `stats.multipliers_L` and `stats.multipliers_U`: Lagrange multipliers.
 
 The other quantities reported by Ipopt are stored in `solver`:
+
 - `solver.alg_mod`: algorithm mode (0 = regular, 1 = restoration phase);
 - `solver.mu`: barrier parameter;
 - `solver.d_norm`: norm of the primal step;
@@ -124,6 +134,7 @@ function my_callback(nlp, solver, stats)
   println("  Objective value = ", stats.objective)
   println("  Primal infeasibility = ", stats.primal_feas)
   println("  Dual infeasibility = ", stats.dual_feas)
+  println("  Complementarity = ", stats.complementarity)
   println("  Barrier parameter = ", solver.mu)
 
   # Return true to continue, false to stop
@@ -134,6 +145,7 @@ stats = ipopt(nlp, callback = my_callback, print_level = 0)
 ```
 
 You can also use callbacks with the advanced solver interface:
+
 ```@example ex4
 # Advanced usage with IpoptSolver
 solver = IpoptSolver(nlp)
@@ -162,6 +174,7 @@ stats = ipopt(nlp, callback = custom_stopping_callback, print_level = 0)
 ## Manual input
 
 In this section, we work through an example where we specify the problem and its derivatives manually. For this, we need to implement the following `NLPModel` API methods:
+
 - `obj(nlp, x)`: evaluate the objective value at `x`;
 - `grad!(nlp, x, g)`: evaluate the objective gradient at `x`;
 - `cons!(nlp, x, c)`: evaluate the vector of constraints, if any;
@@ -170,11 +183,13 @@ In this section, we work through an example where we specify the problem and its
 - `hess_structure!(nlp, rows, cols)`: fill `rows` and `cols` with the spartity structure of the lower triangle of the Hessian of the Lagrangian;
 - `hess_coord!(nlp, x, y, vals; obj_weight=1.0)`: fill `vals` with the values of the Hessian of the Lagrangian corresponding to the sparsity structure returned by `hess_structure!()`, where `obj_weight` is the weight assigned to the objective, and `y` is the vector of multipliers.
 
-The model that we implement is a logistic regression model. We consider the model ``h(\beta; x) = (1 + e^{-\beta^Tx})^{-1}``, and the loss function
+The model that we implement is a logistic regression model. We consider the model `h(\beta; x) = (1 + e^{-\beta^Tx})^{-1}`, and the loss function
+
 ```math
 \ell(\beta) = -\sum_{i = 1}^m y_i \ln h(\beta; x_i) + (1 - y_i) \ln(1 - h(\beta; x_i))
 ```
-with regularization ``\lambda \|\beta\|^2 / 2``.
+
+with regularization `\lambda \|\beta\|^2 / 2`.
 
 ```@example ex3
 using DataFrames, LinearAlgebra, NLPModels, NLPModelsIpopt, Random

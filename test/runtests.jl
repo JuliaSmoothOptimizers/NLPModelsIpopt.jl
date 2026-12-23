@@ -12,6 +12,7 @@ using NLPModelsModifiers: FeasibilityFormNLS
   @test stats.elapsed_time > 0
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0
 
   nlp = ADNLPModel(x -> (x[1])^2 + 100 * (x[2] - x[1]^2)^2, [-1.2; 1.0])
   SolverCore.reset!(solver, nlp)
@@ -22,6 +23,7 @@ using NLPModelsModifiers: FeasibilityFormNLS
   @test stats.elapsed_time > 0
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0
 end
 
 @testset "Unit tests NLPModelsIpopt" begin
@@ -33,6 +35,7 @@ end
   @test stats.iter == 21
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0
 
   nlp = ADNLPModel(x -> (x[1] - 1)^2 + 100 * (x[2] - x[1]^2)^2, [-1.2; 1.0])
   stats = ipopt(nlp, tol = 1e-12, print_level = 0)
@@ -42,6 +45,7 @@ end
   @test stats.iter == 22
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0
+  @test stats.complementarity ≈ 0.0
 
   # solve again from solution
   x0 = copy(stats.solution)
@@ -52,6 +56,7 @@ end
   @test stats.elapsed_time >= 0
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0
+  @test stats.complementarity ≈ 0.0
 
   @testset "Callback" begin
     @testset "Stop after a fixed number of iterations" begin
@@ -64,6 +69,7 @@ end
         @test stats.iter == maxiter
         @test stats.elapsed_time ≥ 0
         @test stats.primal_feas ≈ 0.0
+        @test stats.complementarity ≈ 0.0
       end
     end
 
@@ -120,6 +126,7 @@ end
       stats = ipopt(nlp, callback = callback, print_level = 0)
       @test stats.status == :first_order
       @test last_y ≈ stats.multipliers
+      @test stats.complementarity ≈ 0.0 atol = 1.49e-8
     end
 
     @testset "Maximization objective sign" begin
@@ -166,6 +173,7 @@ end
   @test stats.elapsed_time > 0
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0
 
   # solve constrained problem again from solution
   x0 = copy(stats.solution)
@@ -185,6 +193,7 @@ end
   @test stats.status == :first_order
   @test stats.primal_feas ≈ 0.0
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0
 
   # warm start a problem without bounds from its stats, whose bound multipliers are empty
   @test isempty(stats.multipliers_L) && isempty(stats.multipliers_U)
@@ -206,12 +215,45 @@ end
   @test stats.status == :first_order
   @test stats.elapsed_time > 0
   @test stats.iter in [4; 5; 6]
-  @test stats.primal_feas ≈ 0.0
+  @test stats.primal_feas ≈ 0.0 atol = 1.49e-8
   @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0 atol = 1.49e-8
 
   # bound multipliers of the wrong size are rejected
   @test_throws DimensionMismatch ipopt(nlp, zL0 = Float64[], zU0 = zeros(1), print_level = 0)
   @test_throws DimensionMismatch ipopt(nlp, zL0 = zeros(1), zU0 = zeros(2), print_level = 0)
+end
+
+@testset "Problem with bounds and inequality constraints" begin
+  nlp = ADNLPModel(
+    x -> (x[1] - 1)^2 + 100 * (x[2] - x[1]^2)^2,
+    [-1.2; 1.0],
+    zeros(2),
+    fill(10.0, 2),
+    x -> [sum(x) - 1.0],
+    [0.0],
+    [1.0],
+  )
+  stats = ipopt(nlp, print_level = 0)
+  @test stats.status == :first_order
+  @test stats.elapsed_time > 0
+  @test stats.primal_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.dual_feas ≈ 0.0 atol = 1.49e-8
+  @test stats.complementarity ≈ 0.0 atol = 1.49e-8
+end
+
+@testset "Infeasible problem" begin
+  nlp = ADNLPModel(
+    x -> (x[1] - 1)^2 + 100 * (x[2] - x[1]^2)^2,
+    [-1.2; 1.0],
+    x -> [sum(x) - 1.0; sum(x) - 2.0],
+    [0.0; 0.0],
+    [0.0; 0.0],
+  )
+  stats = ipopt(nlp, print_level = 0)  # IPOPT calls the restoration phase
+  @test stats.iter > 0
+  @test stats.status == :infeasible
+  @test stats.solver_specific[:internal_msg] == :Infeasible_Problem_Detected
 end
 
 @testset "Diverging iterates" begin
