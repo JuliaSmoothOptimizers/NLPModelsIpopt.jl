@@ -242,6 +242,20 @@ end
   @test stats.complementarity ≈ 0.0 atol = 1.49e-8
 end
 
+@testset "Infeasible problem" begin
+  nlp = ADNLPModel(
+    x -> (x[1] - 1)^2 + 100 * (x[2] - x[1]^2)^2,
+    [-1.2; 1.0],
+    x -> [sum(x) - 1.0; sum(x) - 2.0],
+    [0.0; 0.0],
+    [0.0; 0.0],
+  )
+  stats = ipopt(nlp, print_level = 0)  # IPOPT calls the restoration phase
+  @test stats.iter > 0
+  @test stats.status == :infeasible
+  @test stats.solver_specific[:internal_msg] == :Infeasible_Problem_Detected
+end
+
 @testset "Diverging iterates" begin
   # The objective is bounded, but the first Newton step exceeds the norm limit.
   nlp = ADNLPModel(x -> (x[1] - 6)^4, [0.0])
