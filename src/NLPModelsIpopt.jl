@@ -2,6 +2,7 @@ module NLPModelsIpopt
 
 export ipopt, IpoptSolver, reset!, solve!
 
+using LinearAlgebra: norm
 using NLPModels, Ipopt, SolverCore
 using NLPModelsModifiers: FeasibilityFormNLS
 
@@ -368,6 +369,9 @@ function SolverCore.solve!(
   n, m = get_nvar(nlp), get_ncon(nlp)
   x, zL, zU = zeros(n), zeros(n), zeros(n)
   g, y = zeros(m), zeros(m)
+  x_L_violation, x_U_violation = zeros(n), zeros(n)
+  compl_x_L, compl_x_U, grad_lag_x = zeros(n), zeros(n), zeros(n)
+  nlp_constraint_violation, compl_g = zeros(m), zeros(m)
   function solver_callback(
     alg_mod,
     iter_count,
@@ -383,7 +387,6 @@ function SolverCore.solve!(
   )
     set_iter!(stats, Int(iter_count))
     set_objective!(stats, obj_value)
-    set_residuals!(stats, inf_pr, inf_du)
     if get_iterate
       Ipopt.GetIpoptCurrentIterate(problem, false, n, x, zL, zU, m, g, y)
       set_solution!(stats, x)
@@ -392,6 +395,26 @@ function SolverCore.solve!(
         set_bounds_multipliers!(stats, zL, zU)
       end
     end
+    scaled = false  # retrieve unscaled violations and complementarity
+    Ipopt.GetIpoptCurrentViolations(
+      problem,
+      scaled,
+      n,
+      x_L_violation,
+      x_U_violation,
+      compl_x_L,
+      compl_x_U,
+      grad_lag_x,
+      m,
+      nlp_constraint_violation,
+      compl_g,
+    )
+    inf_pr =
+      max(norm(x_L_violation, Inf), norm(x_U_violation, Inf), norm(nlp_constraint_violation, Inf))
+    inf_du = norm(grad_lag_x, Inf)
+    set_residuals!(stats, inf_pr, inf_du)
+    max_complementarity = max(norm(compl_x_L, Inf), norm(compl_x_U, Inf), norm(compl_g, Inf))
+    set_complementarity!(stats, max_complementarity)
     solver.alg_mod = Int(alg_mod)
     solver.mu = mu
     solver.d_norm = d_norm
